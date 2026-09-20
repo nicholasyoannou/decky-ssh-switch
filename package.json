@@ -14,7 +14,7 @@
     "clean": "node scripts/clean.mjs",
     "build": "rollup -c",
     "typecheck": "tsc --noEmit",
-    "test": "python -B -m unittest discover -s tests -v",
+    "test": "node scripts/test.mjs",
     "package": "node scripts/check-version.mjs && pnpm run clean && pnpm run typecheck && pnpm run build && node scripts/package.mjs",
     "verify-package": "node scripts/verify-package.mjs"
   },
