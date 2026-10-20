@@ -15,9 +15,14 @@ validate_address() {
         # ssh option could reinterpret. A %zone names an interface on this
         # computer, and a link-local address is meaningless without one.
         local colons=${1//[^:]/}
-        [[ $1 =~ ^[0-9A-Fa-f:]+$ ]] || { fail 'That is not a usable IPv6 address. Copy one of the addresses shown in SSH Switch.'; return 1; }
-        [[ $1 == *::* || ${#colons} == 7 ]] || { fail 'That is not a usable IPv6 address. Copy one of the addresses shown in SSH Switch.'; return 1; }
-        [[ ! $1 =~ ^[Ff][Ee][89AaBb] ]] || { fail 'A link-local IPv6 address cannot be used from another computer. Use the other address shown in SSH Switch, or a hostname such as steamdeck.local.'; return 1; }
+        local unusable='That is not a usable IPv6 address. Copy one of the addresses shown in SSH Switch.'
+        [[ $1 =~ ^[0-9A-Fa-f:]+$ ]] || { fail "$unusable"; return 1; }
+        [[ $1 == *::* || ${#colons} == 7 ]] || { fail "$unusable"; return 1; }
+        if [[ $1 =~ ^[Ff][Ee][89AaBb] ]]; then
+            fail 'A link-local IPv6 address cannot be used from another computer.' \
+                'Use the other address shown in SSH Switch, or a hostname such as steamdeck.local.'
+            return 1
+        fi
         return 0
     fi
     [[ $1 =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || { fail 'Enter an IPv4 address or hostname, without a URL or username.'; return 1; }
@@ -30,7 +35,7 @@ sshfs_target() {
 }
 
 validate_connection() {
-    # Use the IPv4 address displayed by SSH Switch, or a DNS hostname.
+    # Use an address displayed by SSH Switch, or a DNS hostname.
     validate_address "$1" || return 1
     if [[ ! $2 =~ ^[0-9]{1,5}$ ]] || (( 10#$2 < 1 || 10#$2 > 65535 )); then
         fail 'Port must be between 1 and 65535.'
@@ -152,7 +157,10 @@ mount_main() {
     command -v ssh >/dev/null 2>&1 || { fail 'Install the OpenSSH client first.'; return 1; }
     if [[ $platform == Linux ]]; then
         command -v findmnt >/dev/null 2>&1 || { fail 'Install util-linux (findmnt) first.'; return 1; }
-        command -v fusermount3 >/dev/null 2>&1 || command -v fusermount >/dev/null 2>&1 || { fail 'Install FUSE (fusermount3 or fusermount) first.'; return 1; }
+        if ! command -v fusermount3 >/dev/null 2>&1 && ! command -v fusermount >/dev/null 2>&1; then
+            fail 'Install FUSE (fusermount3 or fusermount) first.'
+            return 1
+        fi
     fi
 
     local address port username remote folder

@@ -22,19 +22,29 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
                 {"local": "127.0.0.1", "family": "inet", "scope": "host", "prefixlen": 8},
                 {"local": "169.254.1.1", "family": "inet", "scope": "global", "prefixlen": 16},
                 {"local": "invalid", "family": "inet", "scope": "global", "prefixlen": 24}]},
-            {"ifname": "offline", "flags": [], "addr_info": [{"local": "192.0.2.11", "family": "inet", "scope": "global", "prefixlen": 24}]},
+            {"ifname": "offline", "flags": [], "addr_info": [
+                {"local": "192.0.2.11", "family": "inet", "scope": "global", "prefixlen": 24}]},
         ]
-        mounts = mounts if mounts is not None else {"filesystems": [{"target": "/home"}, {"target": "/run/media/deck/My SD"}]}
-        run = AsyncMock(side_effect=[(config_code, config, ""), (0, json.dumps(network), ""), (mount_code, json.dumps(mounts), "")])
+        mounts = mounts if mounts is not None else {
+            "filesystems": [{"target": "/home"}, {"target": "/run/media/deck/My SD"}]}
+        run = AsyncMock(side_effect=[
+            (config_code, config, ""),
+            (0, json.dumps(network), ""),
+            (mount_code, json.dumps(mounts), ""),
+        ])
         account = SimpleNamespace(pw_dir="/home/custom")
-        with patch.object(main, "_account", return_value="custom"), \
-             patch.dict(sys.modules, {"pwd": SimpleNamespace(getpwnam=Mock(return_value=account))}), \
-             patch.object(main, "_run", run), \
-             patch.object(main.socket, "gethostname", return_value="my-deck"), \
-             patch.object(main.Path, "read_text", autospec=True, return_value="ssh-ed25519 cHVibGljLWtleQ== comment") as read:
+        with (
+            patch.object(main, "_account", return_value="custom"),
+            patch.dict(sys.modules, {"pwd": SimpleNamespace(getpwnam=Mock(return_value=account))}),
+            patch.object(main, "_run", run),
+            patch.object(main.socket, "gethostname", return_value="my-deck"),
+            patch.object(main.Path, "read_text", autospec=True,
+                         return_value="ssh-ed25519 cHVibGljLWtleQ== comment") as read,
+        ):
             result = await main.Plugin().get_connection_info()
         self.assertTrue(all(str(call.args[0]).endswith(".pub") for call in read.call_args_list))
-        self.assertTrue(all(call.args[0] in ("/usr/bin/sshd", "/usr/bin/ip", "/usr/bin/findmnt") for call in run.call_args_list))
+        self.assertTrue(all(call.args[0] in ("/usr/bin/sshd", "/usr/bin/ip", "/usr/bin/findmnt")
+                            for call in run.call_args_list))
         self.addresses_call = next(call for call in run.call_args_list if call.args[0] == "/usr/bin/ip")
         return result
 
@@ -46,7 +56,10 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
             {"address": "fd00::10", "interface": "wlan0", "family": "ipv6", "prefix": 64, "temporary": False}])
         self.assertEqual(info["ports"], [22, 2222])
         self.assertEqual(info["username"], "custom")
-        self.assertEqual(info["folders"], [{"label": "Home", "path": "/home/custom"}, {"label": "External storage", "path": "/run/media/deck/My SD"}])
+        self.assertEqual(info["folders"], [
+            {"label": "Home", "path": "/home/custom"},
+            {"label": "External storage", "path": "/run/media/deck/My SD"},
+        ])
         digest = base64.b64encode(hashlib.sha256(b"public-key").digest()).decode().rstrip("=")
         self.assertEqual(info["fingerprint"], "SHA256:" + digest)
 
@@ -74,8 +87,7 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
             {"address": "2001:db8::beef", "interface": "wlan0", "family": "ipv6", "prefix": 64, "temporary": True}])
 
     async def test_lists_ipv4_first_and_normalizes_ipv6(self):
-        # The mount helpers take an IPv4 address or a hostname, so IPv4 leads
-        # regardless of the order the kernel reports the addresses in.
+        # IPv4 leads regardless of the order the kernel reports the addresses in.
         info = await self.get_info(network=[{"ifname": "end0", "flags": ["UP"], "addr_info": [
             {"local": "2001:0db8:0000:0000:0000:0000:0000:0010", "family": "inet6", "scope": "global", "prefixlen": 64},
             {"local": "192.0.2.10", "family": "inet", "scope": "global", "prefixlen": 24}]}])
@@ -105,9 +117,12 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
                 await self.get_info(config=config)
 
     async def test_unreadable_public_key_is_reported(self):
-        with patch.object(main, "_account", return_value="deck"), \
-             patch.dict(sys.modules, {"pwd": SimpleNamespace(getpwnam=lambda _: SimpleNamespace(pw_dir="/home/deck"))}), \
-             patch.object(main, "_run", AsyncMock(return_value=(0, "port 22\nhostkey /test/key", ""))), \
-             patch.object(main.Path, "read_text", side_effect=OSError):
+        account = SimpleNamespace(pw_dir="/home/deck")
+        with (
+            patch.object(main, "_account", return_value="deck"),
+            patch.dict(sys.modules, {"pwd": SimpleNamespace(getpwnam=lambda _: account)}),
+            patch.object(main, "_run", AsyncMock(return_value=(0, "port 22\nhostkey /test/key", ""))),
+            patch.object(main.Path, "read_text", side_effect=OSError),
+        ):
             with self.assertRaisesRegex(RuntimeError, "host key"):
                 await main.Plugin().get_connection_info()

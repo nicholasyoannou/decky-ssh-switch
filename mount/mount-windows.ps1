@@ -29,7 +29,9 @@ function Test-AddressInput([string] $Address) {
         }
         return
     }
-    if ($Address -cnotmatch '^[a-zA-Z0-9][a-zA-Z0-9.-]*$') { throw 'Enter an IPv4 address or hostname, without a URL or username.' }
+    if ($Address -cnotmatch '^[a-zA-Z0-9][a-zA-Z0-9.-]*$') {
+        throw 'Enter an IPv4 address or hostname, without a URL or username.'
+    }
 }
 
 function ConvertTo-MountHost([string] $Address) {
@@ -41,15 +43,15 @@ function ConvertTo-MountHost([string] $Address) {
 
 function Test-ConnectionInput([string] $Address, [string] $Port, [string] $Username, [string] $RemoteFolder) {
     Test-AddressInput $Address
-    if ($Port -notmatch '^[0-9]{1,5}$' -or [int]$Port -lt 1 -or [int]$Port -gt 65535) { throw 'Port must be between 1 and 65535.' }
-    if ($Username -cnotmatch '^[a-zA-Z_][a-zA-Z0-9_-]*\$?$') { throw 'Enter the username shown on the Deck.' }
-    if (-not $RemoteFolder.StartsWith('/') -or $RemoteFolder -match '[\x00-\x1f\\:*?"<>|]') { throw 'Remote folder must be an absolute path without Windows-reserved characters.' }
-}
-
-function ConvertTo-NativeArgument([string] $Value) {
-    # Windows CRT quoting for ProcessStartInfo on Windows PowerShell 5.1.
-    # No shell evaluates these arguments.
-    return '"' + [regex]::Replace([regex]::Replace($Value, '(\\*)"', '$1$1\"'), '(\\+)$', '$1$1') + '"'
+    if ($Port -notmatch '^[0-9]{1,5}$' -or [int]$Port -lt 1 -or [int]$Port -gt 65535) {
+        throw 'Port must be between 1 and 65535.'
+    }
+    if ($Username -cnotmatch '^[a-zA-Z_][a-zA-Z0-9_-]*\$?$') {
+        throw 'Enter the username shown on the Deck.'
+    }
+    if (-not $RemoteFolder.StartsWith('/') -or $RemoteFolder -match '[\x00-\x1f\\:*?"<>|]') {
+        throw 'Remote folder must be an absolute path without Windows-reserved characters.'
+    }
 }
 
 function Find-Sshfs {
@@ -57,7 +59,9 @@ function Find-Sshfs {
         if ($base) {
             $candidate = Join-Path $base 'SSHFS-Win\bin\sshfs.exe'
             if ((Test-Path -LiteralPath $candidate -PathType Leaf) -and
-                (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $candidate) 'ssh.exe') -PathType Leaf)) { return $candidate }
+                (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $candidate) 'ssh.exe') -PathType Leaf)) {
+                return $candidate
+            }
         }
     }
     return $null
@@ -74,43 +78,38 @@ function Test-WinFspInstalled {
 
 function Invoke-DependencyInstall([ValidateSet('WinFsp.WinFsp', 'SSHFS-Win.SSHFS-Win')][string] $Id) {
     $winget = Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue
-    if (-not $winget) { throw 'WinGet is missing. Install Microsoft App Installer from the Microsoft Store, then reopen mount-windows.cmd.' }
+    if (-not $winget) {
+        throw 'WinGet is missing. Install Microsoft App Installer from the Microsoft Store, then reopen mount-windows.cmd.'
+    }
     Write-Host "Installing $Id... Approve the Windows administrator prompt if it appears."
-    $start = New-Object Diagnostics.ProcessStartInfo
-    $start.FileName = $winget.Source
-    $start.Arguments = (@('install', '--id', $Id, '--exact', '--source', 'winget',
-        '--silent', '--no-upgrade', '--accept-package-agreements', '--accept-source-agreements',
-        '--disable-interactivity') | ForEach-Object { ConvertTo-NativeArgument $_ }) -join ' '
-    $start.UseShellExecute = $false
-    $start.CreateNoWindow = $true
-    $start.RedirectStandardOutput = $true
-    $start.RedirectStandardError = $true
     # WinGet handles installer elevation; the mount stays in the normal user's
     # session so its drive is visible in File Explorer. Never request a reboot.
-    $process = [Diagnostics.Process]::Start($start)
-    try {
-        $output = $process.StandardOutput.ReadToEndAsync()
-        $errors = $process.StandardError.ReadToEndAsync()
-        $process.WaitForExit()
-        [Console]::Write($output.GetAwaiter().GetResult())
-        [Console]::Error.Write($errors.GetAwaiter().GetResult())
-        return $process.ExitCode
-    }
-    finally { $process.Dispose() }
+    # Out-Host shows WinGet's output without making it part of this function's result.
+    & $winget.Source install --id $Id --exact --source winget --silent --no-upgrade `
+        --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Host
+    return $LASTEXITCODE
 }
 
 function Initialize-MountDependencies {
     if (-not (Test-WinFspInstalled)) {
         $code = Invoke-DependencyInstall 'WinFsp.WinFsp'
-        if ($code -ne 0) { throw "WinFsp setup did not complete (WinGet exit code $code). Follow the installer message above, then reopen mount-windows.cmd." }
-        if (-not (Test-WinFspInstalled)) { throw 'WinFsp is still unavailable. Restart Windows if the installer requested it, then reopen mount-windows.cmd.' }
+        if ($code -ne 0) {
+            throw "WinFsp setup did not complete (WinGet exit code $code). Follow the installer message above, then reopen mount-windows.cmd."
+        }
+        if (-not (Test-WinFspInstalled)) {
+            throw 'WinFsp is still unavailable. Restart Windows if the installer requested it, then reopen mount-windows.cmd.'
+        }
     }
     $sshfs = Find-Sshfs
     if (-not $sshfs) {
         $code = Invoke-DependencyInstall 'SSHFS-Win.SSHFS-Win'
-        if ($code -ne 0) { throw "SSHFS-Win setup did not complete (WinGet exit code $code). Follow the installer message above, then reopen mount-windows.cmd." }
+        if ($code -ne 0) {
+            throw "SSHFS-Win setup did not complete (WinGet exit code $code). Follow the installer message above, then reopen mount-windows.cmd."
+        }
         $sshfs = Find-Sshfs
-        if (-not $sshfs) { throw 'SSHFS-Win is still unavailable. Repair its installation in Windows Settings, then reopen mount-windows.cmd.' }
+        if (-not $sshfs) {
+            throw 'SSHFS-Win is still unavailable. Repair its installation in Windows Settings, then reopen mount-windows.cmd.'
+        }
     }
     return $sshfs
 }
@@ -293,7 +292,9 @@ function Connect-Mounts($Settings) {
             # Reconnect only a disconnected mapping to this exact destination.
             if ($target) {
                 & net.exe use "${letter}:" /delete /y | Out-Null
-                if ($LASTEXITCODE -ne 0) { throw "Could not disconnect the previous mapping (Windows exit code $LASTEXITCODE)." }
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Could not disconnect the previous mapping (Windows exit code $LASTEXITCODE)."
+                }
             }
             $null = New-PSDrive -Name $letter -PSProvider FileSystem -Root $path `
                 -Credential $Settings.Credential -Persist -Scope Global -ErrorAction Stop
@@ -301,7 +302,9 @@ function Connect-Mounts($Settings) {
             throw "Could not mount $($mount.Name) at ${letter}: $($_.Exception.Message) Check the address, password and folder. To change saved settings, run mount-windows.cmd -Configure."
         }
         try { Save-MountedDrive $letter $path }
-        catch { throw "${letter}: mounted, but its location could not be saved for unmounting. Disconnect it in File Explorer. $($_.Exception.Message)" }
+        catch {
+            throw "${letter}: mounted, but its location could not be saved for unmounting. Disconnect it in File Explorer. $($_.Exception.Message)"
+        }
         Write-Host "$($mount.Name) mounted at ${letter}:\"
     }
 }
@@ -351,7 +354,9 @@ function Unmount-SteamDeck {
         $record.Mounts = @($record.Mounts | Where-Object { $_.Drive -cne $letter })
         Save-DataFile $record (Get-MountRecordPath)
     }
-    if ($failed) { throw 'Some drives could not be unmounted. Close files using them and run unmount-windows.cmd again.' }
+    if ($failed) {
+        throw 'Some drives could not be unmounted. Close files using them and run unmount-windows.cmd again.'
+    }
     Write-Host 'Saved connection settings are kept. Run mount-windows.cmd to reconnect.'
 }
 

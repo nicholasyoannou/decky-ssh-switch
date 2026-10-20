@@ -1,4 +1,3 @@
-param([string] $Python)
 . "$PSScriptRoot/../mount/mount-windows.ps1"
 
 function Assert-True([bool] $Value, [string] $Message) { if (-not $Value) { throw $Message } }
@@ -21,22 +20,6 @@ Assert-Throws { Test-ConnectionInput 'host' '0' 'deck' '/home/deck' }
 Assert-Throws { Test-ConnectionInput 'host' '22' 'deck@other' '/home/deck' }
 Assert-Throws { Test-ConnectionInput 'host' '22' 'deck' 'relative' }
 Assert-Throws { Test-ConnectionInput 'host' '22' 'deck' '/ambiguous\path' }
-
-# Verify the installer's native argument quoting with a real child process.
-$values = @('', 'space value', 'quote"value', 'C:\space dir\', '\\"', '$(NEVER_RUN);&')
-$start = New-Object Diagnostics.ProcessStartInfo
-$start.FileName = $Python
-$start.Arguments = (@('-c', 'import json,sys; print(json.dumps(sys.argv[1:]))') + $values | ForEach-Object { ConvertTo-NativeArgument $_ }) -join ' '
-$start.UseShellExecute = $false
-$start.RedirectStandardOutput = $true
-$child = [Diagnostics.Process]::Start($start)
-try {
-    $actual = $child.StandardOutput.ReadToEnd() | ConvertFrom-Json
-    $child.WaitForExit()
-    Assert-True ($child.ExitCode -eq 0) 'Child failed.'
-    Assert-True ($actual.Count -eq $values.Count) 'Argument count changed.'
-    for ($i = 0; $i -lt $values.Count; $i++) { Assert-True ($actual[$i] -ceq $values[$i]) "Argument $i changed." }
-} finally { $child.Dispose() }
 
 function Set-Answers([string[]] $Answers) {
     $script:answers = New-Object 'Collections.Generic.Queue[string]'

@@ -11,12 +11,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "clean": "node scripts/clean.mjs",
     "build": "rollup -c",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test.mjs",
-    "package": "node scripts/check-version.mjs && pnpm run clean && pnpm run typecheck && pnpm run build && node scripts/package.mjs",
-    "verify-package": "node scripts/verify-package.mjs"
+    "package": "pnpm run typecheck && pnpm run build && node scripts/package.mjs"
   },
   "dependencies": {
     "@decky/api": "1.1.3",

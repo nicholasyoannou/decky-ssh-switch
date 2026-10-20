@@ -22,7 +22,7 @@ A small Decky Loader plugin for Steam Deck:
 
 This plugin is made for SteamOS (Steam Deck) with OpenSSH (`sshd.service`) and Decky Loader installed. The plugin needs the `root` permission to control system services and change the local account password.
 
-Install `ssh-switch-<version>.zip` from the repository's **Releases** page. The `-source.zip` archive is for development.
+Install `ssh-switch-<version>.zip` from the repository's **Releases** page.
 
 Copy the release ZIP to the Deck. Enable Developer Mode in Decky's settings, open its Developer page, and use **Install Plugin from ZIP File** to select it. If your Decky version only offers a ZIP URL, use a directly downloadable URL for the same release archive, or install manually below.
 
@@ -97,27 +97,18 @@ Requires Node.js 20+, PNPM 9.15.9 and Python 3.10+.
 pnpm install --frozen-lockfile
 pnpm test
 pnpm run package
-pnpm run verify-package
 ```
 
-Release ZIPs are written to `release/`. Run `pnpm run clean` to remove generated files.
+Release ZIPs are written to `release/`.
 
-## CI/CD and releases
+## Releases
 
-Publish the contents of this `decky-ssh` directory as the repository root. The workflow is `.github/workflows/build-release.yml`.
-
-- Every branch push and pull request runs the tests, type-checks, builds and verifies all ZIPs. The archives and checksums are available as workflow artifacts for 14 days.
-- Pushing a version tag such as `v0.2.2` runs the same checks, then creates a GitHub Release containing the plugin, source and three mounting helper ZIPs, plus `SHA256SUMS`. The tag must match `package.json`.
-- Tags such as `v0.2.0-beta.1` produce prereleases. The workflow can also be run manually; selecting a version tag enables publishing, while selecting a branch only builds artifacts.
-
-After committing and pushing this project to GitHub, publish the current version with:
+Every push and pull request runs the tests and builds the release ZIPs with `.github/workflows/build-release.yml`. Pushing a version tag that matches `package.json` publishes them as a GitHub release. Tags with a suffix, such as `v0.3.0-beta.1`, become prereleases.
 
 ```sh
-git tag v0.2.2
-git push origin v0.2.2
+pnpm version patch
+git push origin HEAD --follow-tags
 ```
-
-For subsequent releases, run `pnpm version patch` (or `minor` / `major`) in a clean Git checkout, then push the commit and generated tag with `git push origin HEAD --follow-tags`.
 
 ## Development references
 

@@ -149,7 +149,12 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_mutations_require_root(self):
         with patch.object(main, "_require_root", side_effect=RuntimeError("root required")):
-            for method, value in ((self.plugin.set_enabled, True), (self.plugin.set_startup, True), (self.plugin.verify_current_password, "example-only"), (self.plugin.set_password, "example-only")):
+            for method, value in (
+                (self.plugin.set_enabled, True),
+                (self.plugin.set_startup, True),
+                (self.plugin.verify_current_password, "example-only"),
+                (self.plugin.set_password, "example-only"),
+            ):
                 with self.assertRaisesRegex(RuntimeError, "root required"):
                     await method(value)
         self.assertEqual(self.system.calls, [])
@@ -181,7 +186,10 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.system.calls, [])
 
     async def test_nonblank_passwords_keep_their_length_and_characters(self):
-        for password in ("a", "short", "a" * 10000, "safe-pass\nroot:injected", "safe\rpass", "safe\tpass", "safe\x7fpass", " 🔒 : ", " a "):
+        for password in (
+            "a", "short", "a" * 10000, "safe-pass\nroot:injected",
+            "safe\rpass", "safe\tpass", "safe\x7fpass", " 🔒 : ", " a ",
+        ):
             with self.subTest(password_length=len(password)), patch.object(main.Path, "is_file", return_value=True):
                 self.assertTrue((await self.verified_change(password))["changed"])
                 main._hash_password.assert_called_with(password)
@@ -189,7 +197,10 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_hashing_failure_never_updates_account(self):
         verification = (await self.plugin.verify_current_password("current-example"))["verification"]
-        with patch.object(main, "_hash_password", side_effect=RuntimeError("hashing unavailable")), patch.object(main.Path, "is_file", return_value=True):
+        with (
+            patch.object(main, "_hash_password", side_effect=RuntimeError("hashing unavailable")),
+            patch.object(main.Path, "is_file", return_value=True),
+        ):
             with self.assertRaisesRegex(RuntimeError, "hashing unavailable"):
                 await self.plugin.set_password("a", verification)
         self.assertEqual(self.system.calls, [])
@@ -343,7 +354,11 @@ class AccountTests(unittest.TestCase):
 
 class HashTests(unittest.TestCase):
     def test_only_the_exact_local_account_hash_is_read(self):
-        content = "root:root-hash:20000:0:99999:7:::\ndeck-other:other-hash:20000:0:99999:7:::\ndeck:deck-hash:20000:0:99999:7:::\n"
+        content = (
+            "root:root-hash:20000:0:99999:7:::\n"
+            "deck-other:other-hash:20000:0:99999:7:::\n"
+            "deck:deck-hash:20000:0:99999:7:::\n"
+        )
         with patch.object(main.Path, "open", mock_open(read_data=content)):
             self.assertEqual(main._password_hash("deck"), "deck-hash")
 
@@ -385,7 +400,10 @@ class SubprocessTests(unittest.IsolatedAsyncioTestCase):
     async def test_system_commands_do_not_inherit_deckys_bundled_libraries(self):
         environment = {"PATH": os.environ.get("PATH", ""), "LD_LIBRARY_PATH": "/tmp/_MEI-decky"}
         process = SimpleNamespace(returncode=0, communicate=AsyncMock(return_value=(b"", b"")))
-        with patch.dict(os.environ, environment, clear=True), patch.object(main.asyncio, "create_subprocess_exec", AsyncMock(return_value=process)) as launch:
+        with (
+            patch.dict(os.environ, environment, clear=True),
+            patch.object(main.asyncio, "create_subprocess_exec", AsyncMock(return_value=process)) as launch,
+        ):
             await main._run(main.SYSTEMCTL, "show", main.SERVICE)
         self.assertNotIn("LD_LIBRARY_PATH", launch.call_args.kwargs["env"])
         self.assertEqual(launch.call_args.kwargs["env"]["LC_ALL"], "C")
@@ -393,14 +411,22 @@ class SubprocessTests(unittest.IsolatedAsyncioTestCase):
     async def test_original_system_library_path_is_restored_for_child_only(self):
         environment = {"LD_LIBRARY_PATH": "/tmp/_MEI-decky", "LD_LIBRARY_PATH_ORIG": "/usr/local/lib"}
         process = SimpleNamespace(returncode=0, communicate=AsyncMock(return_value=(b"", b"")))
-        with patch.dict(os.environ, environment), patch.object(main.asyncio, "create_subprocess_exec", AsyncMock(return_value=process)) as launch:
+        with (
+            patch.dict(os.environ, environment),
+            patch.object(main.asyncio, "create_subprocess_exec", AsyncMock(return_value=process)) as launch,
+        ):
             await main._run(main.SYSTEMCTL, "show", main.SERVICE)
             self.assertEqual(os.environ["LD_LIBRARY_PATH"], "/tmp/_MEI-decky")
         self.assertEqual(launch.call_args.kwargs["env"]["LD_LIBRARY_PATH"], "/usr/local/lib")
         self.assertNotIn("LD_LIBRARY_PATH_ORIG", launch.call_args.kwargs["env"])
 
     async def test_password_tool_output_is_discarded(self):
-        result = await main._run(sys.executable, "-c", "import sys; data=sys.stdin.buffer.read(); sys.stdout.buffer.write(data); sys.stderr.buffer.write(data)", secret=b"synthetic-input")
+        result = await main._run(
+            sys.executable, "-c",
+            "import sys; data=sys.stdin.buffer.read(); "
+            "sys.stdout.buffer.write(data); sys.stderr.buffer.write(data)",
+            secret=b"synthetic-input",
+        )
         self.assertEqual(result, (0, "", ""))
 
     async def test_command_output_and_exit_code_are_read(self):

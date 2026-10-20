@@ -98,12 +98,15 @@ async def _status():
     # A socket can reopen SSH after the daemon is stopped. Do not claim SSH is
     # off or modify a custom socket setup using service-only controls.
     for name in SOCKETS:
-        socket = await _unit(name)
-        if socket and (
-            socket["ActiveState"] not in ("inactive", "failed")
-            or socket["UnitFileState"] in ("enabled", "enabled-runtime", "linked", "linked-runtime")
+        socket_unit = await _unit(name)
+        if socket_unit and (
+            socket_unit["ActiveState"] not in ("inactive", "failed")
+            or socket_unit["UnitFileState"] in ("enabled", "enabled-runtime", "linked", "linked-runtime")
         ):
-            raise RuntimeError(f"{name} controls SSH on this system. SSH Switch supports the standard SteamOS sshd.service setup; disable socket activation before using its switches.")
+            raise RuntimeError(
+                f"{name} controls SSH on this system. SSH Switch supports the standard SteamOS "
+                "sshd.service setup; disable socket activation before using its switches."
+            )
     state = unit["ActiveState"]
     boot_state = unit["UnitFileState"]
     return {
@@ -123,23 +126,27 @@ async def _change(action):
         raise RuntimeError(f"Could not {action} SSH. Check 'systemctl status sshd.service' in Desktop Mode.")
 
 
-async def _connection_info():
-    import pwd
-
-    username = _account()
-    home = pwd.getpwnam(username).pw_dir
+async def _ssh_settings():
+    """Return the ports sshd listens on and the fingerprint of its Ed25519 host key."""
     code, output, _ = await _run("/usr/bin/sshd", "-T")
     if code != 0:
         raise RuntimeError("Could not read the SSH configuration. Enable SSH, then reopen this dialog.")
-    settings = [parts for line in output.splitlines() if len(parts := line.split(None, 1)) == 2]
-    ports = sorted({int(value) for key, value in settings if key == "port"})
-    fingerprint = None
-    for key, value in settings:
-        if key != "hostkey":
+    ports = set()
+    host_keys = []
+    for line in output.splitlines():
+        parts = line.split(None, 1)
+        if len(parts) != 2:
             continue
+        key, value = parts
+        if key == "port":
+            ports.add(int(value))
+        elif key == "hostkey":
+            host_keys.append(value)
+    fingerprint = None
+    for path in host_keys:
         try:
             # Only public keys are read; private host keys never enter an RPC.
-            fields = Path(value + ".pub").read_text(encoding="ascii").split()
+            fields = Path(path + ".pub").read_text(encoding="ascii").split()
             if len(fields) >= 2 and fields[0] == "ssh-ed25519":
                 digest = hashlib.sha256(base64.b64decode(fields[1], validate=True)).digest()
                 fingerprint = "SHA256:" + base64.b64encode(digest).decode("ascii").rstrip("=")
@@ -148,7 +155,11 @@ async def _connection_info():
             continue
     if not ports or not fingerprint:
         raise RuntimeError("No SSH port or Ed25519 host key was found. Enable SSH, then reopen this dialog.")
+    return sorted(ports), fingerprint
 
+
+async def _network_addresses():
+    """Return the Deck's global addresses, IPv4 first and stable addresses first."""
     code, output, _ = await _run("/usr/bin/ip", "-j", "addr", "show", "scope", "global")
     if code != 0:
         raise RuntimeError("Could not read the Deck's network addresses.")
@@ -157,34 +168,56 @@ async def _connection_info():
         if "UP" not in interface.get("flags", []):
             continue
         for entry in interface.get("addr_info", []):
-            # A deprecated address is no longer offered for new connections, so
-            # it would only ever mislead. Temporary (RFC 4941) ones still work
-            # but rotate, so they are kept and flagged rather than led with.
+            # A deprecated address is no longer offered for new connections.
+            # Temporary (RFC 4941) addresses work but rotate, so they are flagged.
             if entry.get("scope") != "global" or entry.get("deprecated"):
                 continue
             try:
-                parsed = ipaddress.ip_address(entry.get("local", ""))
+                address = ipaddress.ip_address(entry.get("local", ""))
             except ValueError:
                 continue
-            if not parsed.is_loopback and not parsed.is_link_local:
-                addresses.append({"address": str(parsed), "interface": interface["ifname"],
-                                  "family": "ipv6" if parsed.version == 6 else "ipv4",
-                                  "prefix": int(entry.get("prefixlen", parsed.max_prefixlen)),
-                                  "temporary": bool(entry.get("temporary"))})
-    # The mount helpers take an IPv4 address or a hostname, so IPv4 is listed
-    # first, and a rotating address never leads its family.
+            if address.is_loopback or address.is_link_local:
+                continue
+            addresses.append({
+                "address": str(address),
+                "interface": interface["ifname"],
+                "family": "ipv6" if address.version == 6 else "ipv4",
+                "prefix": int(entry.get("prefixlen", address.max_prefixlen)),
+                "temporary": bool(entry.get("temporary")),
+            })
+    # "ipv4" sorts before "ipv6", and stable (False) before temporary (True).
     addresses.sort(key=lambda item: (item["family"], item["temporary"]))
+    return addresses
 
-    folders = [{"label": "Home", "path": home}]
+
+async def _external_storage():
+    """Return SD cards and USB drives mounted under /run/media."""
     code, output, _ = await _run("/usr/bin/findmnt", "--json", "--list", "--output", "TARGET")
-    if code == 0:
-        for entry in json.loads(output).get("filesystems", []):
-            target = entry.get("target", "")
-            if target.startswith("/run/media/"):
-                folders.append({"label": "External storage", "path": target})
+    if code != 0:
+        return []
+    folders = []
+    for entry in json.loads(output).get("filesystems", []):
+        target = entry.get("target", "")
+        if target.startswith("/run/media/"):
+            folders.append({"label": "External storage", "path": target})
+    return folders
+
+
+async def _connection_info():
+    import pwd
+
+    username = _account()
+    home = pwd.getpwnam(username).pw_dir
+    ports, fingerprint = await _ssh_settings()
+    addresses = await _network_addresses()
+    folders = [{"label": "Home", "path": home}] + await _external_storage()
     return {
-        "username": username, "hostname": socket.gethostname(), "addresses": addresses,
-        "ports": ports, "folders": folders, "fingerprint": fingerprint,
+        "username": username,
+        "hostname": socket.gethostname(),
+        "addresses": addresses,
+        "ports": ports,
+        "folders": folders,
+        "fingerprint": fingerprint,
     }
 
 
@@ -247,6 +280,19 @@ def _hash_password(password, setting=None):
         if data.value:
             ctypes.memset(data, 0, size.value)
             libc.free(data)
+
+
+async def _verification_matches(grant, verification, username):
+    """Check a token from verify_current_password: unexpired, same account, password unchanged."""
+    # compare_digest only accepts ASCII strings.
+    if not grant or not isinstance(verification, str) or not verification.isascii():
+        return False
+    token, granted_username, stored_hash, expires = grant
+    if not secrets.compare_digest(verification, token):
+        return False
+    if username != granted_username or time.monotonic() >= expires:
+        return False
+    return await asyncio.to_thread(_password_hash, username) == stored_hash
 
 
 class Plugin:
@@ -319,10 +365,7 @@ class Plugin:
             # Consume before any write, including failures and timed-out requests.
             self._password_verification = None
             username = _account()
-            if (not grant or not isinstance(verification, str) or not verification.isascii()
-                    or not secrets.compare_digest(verification, grant[0])
-                    or username != grant[1] or time.monotonic() >= grant[3]
-                    or await asyncio.to_thread(_password_hash, username) != grant[2]):
+            if not await _verification_matches(grant, verification, username):
                 return {"username": username, "changed": False, "verification_required": True}
             executable = next((p for p in ("/usr/bin/chpasswd", "/usr/sbin/chpasswd") if Path(p).is_file()), None)
             if executable is None:
@@ -332,12 +375,7 @@ class Plugin:
             # avoids imposing PAM password-quality rules on the user's choice.
             hashed = await asyncio.to_thread(_hash_password, password)
             payload = f"{username}:{hashed}\n".encode("ascii")
-            try:
-                code, _, _ = await _run(executable, "--encrypted", secret=payload)
-            finally:
-                del payload
-                del password
-                del hashed
+            code, _, _ = await _run(executable, "--encrypted", secret=payload)
             if code != 0:
                 raise RuntimeError("The system could not change the password. Check that the account is writable.")
             return {"username": username, "changed": True}
