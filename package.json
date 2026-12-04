@@ -4,6 +4,7 @@
   "private": true,
   "description": "SSH on/off, start at boot, and account password controls for Steam Deck.",
   "author": "nicholasyoannou",
+  "repository": "https://github.com/nicholasyoannou/decky-ssh-switch",
   "type": "module",
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",
