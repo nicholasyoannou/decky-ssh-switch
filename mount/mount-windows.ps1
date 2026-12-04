@@ -131,7 +131,7 @@ function Read-Mount([string] $Name, [string] $RemoteFolder, [string] $DefaultDri
 }
 
 function Read-MountSettings {
-    Write-Host 'On your Deck, enable SSH and open SSH Switch > Connect from computer.'
+    Write-Host 'On your Deck, enable SSH and open SSH Switch > Connection details.'
     # Checked here so a bad address fails at its own prompt, not after the rest.
     $address = Read-Default 'Address' 'steamdeck.local'
     Test-AddressInput $address

@@ -66,7 +66,7 @@ for (const [platform, { scripts, usage }] of Object.entries(helpers)) {
 Version: ${version}
 
 Extract all files before running.
-Enable SSH on your Deck and open SSH Switch > Connect from computer.
+Enable SSH on your Deck and open SSH Switch > Connection details.
 Keep both devices on the same network.
 
 ${usage}

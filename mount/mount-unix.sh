@@ -164,7 +164,7 @@ mount_main() {
     fi
 
     local address port username remote folder
-    printf '%s\n' 'On your Deck, enable SSH and open SSH Switch > Connect from computer.'
+    printf '%s\n' 'On your Deck, enable SSH and open SSH Switch > Connection details.'
     # Checked here so a bad address fails at its own prompt, not after the rest.
     address=$(prompt 'Address' 'steamdeck.local')
     validate_address "$address" || return 1
