@@ -73,6 +73,20 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(info["addresses"], [])
         self.assertEqual(info["hostname"], "my-deck")
 
+    async def test_get_addresses_returns_sorted_global_addresses(self):
+        network = [
+            {"ifname": "wlan0", "flags": ["UP"], "addr_info": [
+                {"local": "2001:db8::beef", "family": "inet6", "scope": "global", "prefixlen": 64, "temporary": True},
+                {"local": "192.0.2.10", "family": "inet", "scope": "global", "prefixlen": 24},
+            ]},
+        ]
+        with patch.object(main, "_run", AsyncMock(return_value=(0, json.dumps(network), ""))):
+            addresses = await main.Plugin().get_addresses()
+        self.assertEqual(addresses, [
+            {"address": "192.0.2.10", "interface": "wlan0", "family": "ipv4", "prefix": 24, "temporary": False},
+            {"address": "2001:db8::beef", "interface": "wlan0", "family": "ipv6", "prefix": 64, "temporary": True},
+        ])
+
     async def test_reads_both_address_families_in_a_single_call(self):
         await self.get_info()
         self.assertNotIn("-4", self.addresses_call.args)
