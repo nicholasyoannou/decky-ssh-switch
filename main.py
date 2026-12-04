@@ -137,7 +137,8 @@ async def _ssh_settings():
         parts = line.split(None, 1)
         if len(parts) != 2:
             continue
-        key, value = parts
+        # OpenSSH 10+ prints some directives in mixed case (e.g. "HostKey") and others lowercase.
+        key, value = parts[0].lower(), parts[1]
         if key == "port":
             ports.add(int(value))
         elif key == "hostkey":

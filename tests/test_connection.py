@@ -12,7 +12,8 @@ import main
 
 
 class ConnectionTests(unittest.IsolatedAsyncioTestCase):
-    async def get_info(self, config=None, network=None, mounts=None, config_code=0, mount_code=0):
+    async def get_info(self, config=None, network=None, mounts=None, config_code=0, mount_code=0, keys=None):
+        """keys maps a .pub path to its text; when omitted, any .pub returns a synthetic Ed25519 key."""
         config = config if config is not None else "port 2222\nport 22\nport 22\nhostkey /test/ed25519\n"
         network = network if network is not None else [
             {"ifname": "wlan0", "flags": ["UP"], "addr_info": [
@@ -33,13 +34,17 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
             (mount_code, json.dumps(mounts), ""),
         ])
         account = SimpleNamespace(pw_dir="/home/custom")
+        def read_key(path, **_):
+            if keys is None:
+                return "ssh-ed25519 cHVibGljLWtleQ== comment"
+            return keys[path.as_posix()]
+
         with (
             patch.object(main, "_account", return_value="custom"),
             patch.dict(sys.modules, {"pwd": SimpleNamespace(getpwnam=Mock(return_value=account))}),
             patch.object(main, "_run", run),
             patch.object(main.socket, "gethostname", return_value="my-deck"),
-            patch.object(main.Path, "read_text", autospec=True,
-                         return_value="ssh-ed25519 cHVibGljLWtleQ== comment") as read,
+            patch.object(main.Path, "read_text", autospec=True, side_effect=read_key) as read,
         ):
             result = await main.Plugin().get_connection_info()
         self.assertTrue(all(str(call.args[0]).endswith(".pub") for call in read.call_args_list))
@@ -106,6 +111,23 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_failed_storage_listing_keeps_home(self):
         self.assertEqual(len((await self.get_info(mount_code=1))["folders"]), 1)
+
+    async def test_reads_directives_in_the_spelling_openssh_prints(self):
+        # OpenSSH 10+ prints mixed-case directives ("HostKey") alongside lowercase ones ("port").
+        info = await self.get_info(
+            config="port 22\nPort 2222\nUsePAM yes\nAuthorizedKeysFile .ssh/authorized_keys\n"
+                   "HostKey /etc/ssh/ssh_host_rsa_key\n"
+                   "HostKey /etc/ssh/ssh_host_ecdsa_key\n"
+                   "HostKey /etc/ssh/ssh_host_ed25519_key\n",
+            keys={
+                "/etc/ssh/ssh_host_rsa_key.pub": "ssh-rsa cHNhLWtleQ== comment",
+                "/etc/ssh/ssh_host_ecdsa_key.pub": "ecdsa-sha2-nistp256 cHNhLWtleQ== comment",
+                "/etc/ssh/ssh_host_ed25519_key.pub": "ssh-ed25519 cHVibGljLWtleQ== comment",
+            },
+        )
+        self.assertEqual(info["ports"], [22, 2222])
+        digest = base64.b64encode(hashlib.sha256(b"public-key").digest()).decode().rstrip("=")
+        self.assertEqual(info["fingerprint"], "SHA256:" + digest)
 
     async def test_config_failure_does_not_guess_port(self):
         with self.assertRaisesRegex(RuntimeError, "configuration"):
