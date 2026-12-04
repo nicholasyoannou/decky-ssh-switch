@@ -69,6 +69,11 @@ function sameStatus(previous: Status | null, next: Status) {
     .every((key) => previous[key] === next[key]);
 }
 
+function errorMessage(reason: unknown, fallback?: string) {
+  const message = reason instanceof Error ? reason.message : typeof reason === "string" ? reason : "";
+  return message || fallback || String(reason);
+}
+
 function describeSsh(status: Status | null, statusError: string) {
   if (statusError) return "SSH status is unavailable.";
   if (!status) return "Checking SSH status…";
@@ -150,6 +155,9 @@ function ConnectionDetails({ info, closeModal }: { info: ConnectionInfo; closeMo
           <>
             {ipv4 && <><strong>IPv4:</strong> {ipv4}<br /></>}
             {ipv6 && <><strong>IPv6:</strong> {ipv6}<br /></>}
+            {!ipv4 && !ipv6 && (
+              <><strong>Address:</strong> {info.hostname} — only temporary addresses found; open All addresses.<br /></>
+            )}
           </>
         ) : (
           <><strong>Address:</strong> {info.hostname} — no network address found; check your network.<br /></>
@@ -194,9 +202,12 @@ function ConnectionDialog({ closeModal }: { closeModal?: () => void }) {
       (result) => {
         if (active) setInfo(result);
       },
-      () => {
+      (reason) => {
         if (active) {
-          setError("Could not load connection details. Enable SSH and check your network, then reopen this dialog.");
+          setError(errorMessage(
+            reason,
+            "Could not load connection details. Enable SSH and check your network, then reopen this dialog.",
+          ));
         }
       },
     );
@@ -383,7 +394,7 @@ function Content() {
       } catch (reason) {
         if (active && revision.current === startedAtRevision) {
           // Retain the last switch positions, but disable them until status recovers.
-          setStatusError(reason instanceof Error ? reason.message : String(reason));
+          setStatusError(errorMessage(reason));
         }
       } finally {
         reading = false;
@@ -414,7 +425,7 @@ function Content() {
       }
     } catch (reason) {
       if (mounted.current) {
-        setError(reason instanceof Error ? reason.message : String(reason));
+        setError(errorMessage(reason));
         // A failed command may have partly changed the system, so read the state
         // again instead of leaving a stale switch.
         try {
