@@ -305,6 +305,10 @@ class Plugin:
         async with self._lock:
             return await _status()
 
+    async def get_addresses(self):
+        async with self._lock:
+            return await _network_addresses()
+
     async def get_connection_info(self):
         async with self._lock:
             return await _connection_info()

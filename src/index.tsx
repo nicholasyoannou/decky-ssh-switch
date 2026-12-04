@@ -52,6 +52,7 @@ interface PasswordChange {
 }
 
 const getStatus = callable<[], Status>("get_status");
+const getAddresses = callable<[], Address[]>("get_addresses");
 const getConnectionInfo = callable<[], ConnectionInfo>("get_connection_info");
 const setEnabled = callable<[boolean], Status>("set_enabled");
 const setStartup = callable<[boolean], Status>("set_startup");
@@ -67,6 +68,18 @@ function passwordInput(autoComplete: "current-password" | "new-password") {
 function sameStatus(previous: Status | null, next: Status) {
   return previous !== null && (Object.keys(next) as (keyof Status)[])
     .every((key) => previous[key] === next[key]);
+}
+
+function sameAddresses(previous: Address[] | null, next: Address[]) {
+  return previous !== null
+    && previous.length === next.length
+    && previous.every((item, index) => (
+      item.address === next[index].address
+      && item.interface === next[index].interface
+      && item.family === next[index].family
+      && item.prefix === next[index].prefix
+      && item.temporary === next[index].temporary
+    ));
 }
 
 function errorMessage(reason: unknown, fallback?: string) {
@@ -215,8 +228,8 @@ function ConnectionDialog({ closeModal }: { closeModal?: () => void }) {
   }, []);
   return (
     <ConfirmModal
-      strTitle="Connect from computer"
-      strDescription="Run the mounting script on a computer on the same network."
+      strTitle="Connection details"
+      strDescription="Use these details to connect over SSH or mount your Deck from a computer on the same network."
       strOKButtonText="Close"
       bAlertDialog
       onOK={closeModal}
@@ -366,8 +379,41 @@ function PasswordDialog({ username, onChanged, closeModal }: PasswordDialogProps
   );
 }
 
+function AddressSummary({ addresses, error }: { addresses: Address[] | null; error: string }) {
+  const style = { fontSize: 13, lineHeight: 1.5, overflowWrap: "anywhere" as const };
+  if (error) {
+    return <div role="status" style={{ ...style, opacity: 0.7 }}>{error}</div>;
+  }
+  if (addresses === null) {
+    return <div role="status" style={{ ...style, opacity: 0.7 }}>Checking network…</div>;
+  }
+  if (!addresses.length) {
+    return <div style={{ ...style, opacity: 0.7 }}>No network address found.</div>;
+  }
+  const stable = addresses.filter((item) => !item.temporary);
+  const shown = stable.length ? stable : addresses;
+  const hiddenCount = addresses.length - shown.length;
+  return (
+    <div style={style}>
+      {shown.map((item) => (
+        <div key={`${item.interface}-${item.address}`}>
+          <strong>{item.interface}:</strong> <code>{item.address}</code>
+          {item.temporary && <span style={{ opacity: 0.7 }}> (temporary)</span>}
+        </div>
+      ))}
+      {hiddenCount > 0 && (
+        <div style={{ fontSize: 12, opacity: 0.7 }}>
+          +{hiddenCount} temporary in Connection details
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Content() {
   const [status, setStatus] = useState<Status | null>(null);
+  const [addresses, setAddresses] = useState<Address[] | null>(null);
+  const [addressError, setAddressError] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [statusError, setStatusError] = useState("");
@@ -376,7 +422,7 @@ function Content() {
   const revision = useRef(0);
   const mounted = useRef(false);
 
-  // Poll systemd every 5 seconds, so changes made outside the plugin show up.
+  // Poll systemd and network addresses every 5 seconds, so external changes show up.
   useEffect(() => {
     let active = true;
     let reading = false;
@@ -386,15 +432,28 @@ function Content() {
       reading = true;
       const startedAtRevision = revision.current;
       try {
-        const next = await getStatus();
-        if (active && revision.current === startedAtRevision) {
-          setStatus((previous) => sameStatus(previous, next) ? previous : next);
-          setStatusError("");
+        try {
+          const next = await getStatus();
+          if (active && revision.current === startedAtRevision) {
+            setStatus((previous) => sameStatus(previous, next) ? previous : next);
+            setStatusError("");
+          }
+        } catch (reason) {
+          if (active && revision.current === startedAtRevision) {
+            // Retain the last switch positions, but disable them until status recovers.
+            setStatusError(errorMessage(reason));
+          }
         }
-      } catch (reason) {
-        if (active && revision.current === startedAtRevision) {
-          // Retain the last switch positions, but disable them until status recovers.
-          setStatusError(errorMessage(reason));
+        try {
+          const nextAddresses = await getAddresses();
+          if (active) {
+            setAddresses((previous) => sameAddresses(previous, nextAddresses) ? previous : nextAddresses);
+            setAddressError("");
+          }
+        } catch (reason) {
+          if (active) {
+            setAddressError(errorMessage(reason, "Could not read network addresses."));
+          }
         }
       } finally {
         reading = false;
@@ -488,7 +547,7 @@ function Content() {
         </PanelSectionRow>
         <PanelSectionRow>
           <ButtonItem layout="below" disabled={busy || loading} onClick={() => showModal(<ConnectionDialog />)}>
-            Connect from computer
+            Connection details
           </ButtonItem>
         </PanelSectionRow>
         {status?.active_state === "failed" && (
@@ -496,6 +555,11 @@ function Content() {
             <div role="status">SSH failed to start. Check its service status in Desktop Mode.</div>
           </PanelSectionRow>
         )}
+      </PanelSection>
+      <PanelSection title="IP ADDRESSES">
+        <PanelSectionRow>
+          <AddressSummary addresses={addresses} error={addressError} />
+        </PanelSectionRow>
       </PanelSection>
       {notice && (
         <PanelSection>

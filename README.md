@@ -9,7 +9,7 @@ A small Decky Loader plugin for Steam Deck:
 - **SSH enabled** starts or stops SSH now.
 - **Start at boot** enables or disables SSH at system startup, independently of whether it is running now.
 - **Change password** verifies the current password, then asks for a new password and confirmation for the Linux account (normally `deck`). If no password is set yet, run `passwd` in Desktop Mode first.
-- **Connect from computer** shows connection details for mounting the Deck's files on Windows, Linux or macOS.
+- **Connection details** shows IP addresses, SSH port, username, Ed25519 fingerprint, and mounting instructions for Windows, Linux or macOS. Active IP addresses are also shown directly in the plugin panel.
 
 ## Screenshots
 
@@ -22,15 +22,22 @@ A small Decky Loader plugin for Steam Deck:
 
 This plugin is made for SteamOS (Steam Deck) with OpenSSH (`sshd.service`) and Decky Loader installed. The plugin needs the `root` permission to control system services and change the local account password.
 
-Install `ssh-switch-<version>.zip` from the repository's **Releases** page.
+### Decky Plugin Store (recommended)
 
-Copy the release ZIP to the Deck. Enable Developer Mode in Decky's settings, open its Developer page, and use **Install Plugin from ZIP File** to select it. If your Decky version only offers a ZIP URL, use a directly downloadable URL for the same release archive, or install manually below.
+1. Open the Quick Access Menu (`...`) on your Steam Deck and open **Decky**.
+2. Select the **Store** icon at the top of the Decky panel.
+3. Search for **SSH Switch** and select **Install**.
 
-For a manual install, extract the ZIP in Desktop Mode. Copy the extracted `decky-ssh` folder into `~/homebrew/plugins/`, then restart.
+### Manual install (alternative)
+
+Download `ssh-switch-<version>.zip` from [GitHub Releases](https://github.com/nicholasyoannou/decky-ssh-switch/releases/latest) and copy it to your Deck.
+
+- **From Decky:** Enable Developer Mode in Decky's settings, open its Developer page, and use **Install Plugin from ZIP File** to select the archive (or paste a direct download URL if your Decky version uses ZIP URLs).
+- **In Desktop Mode:** Extract the ZIP, copy the extracted `decky-ssh` folder into `~/homebrew/plugins/`, then restart.
 
 ## Mount files on your computer
 
-Enable SSH and open **Connect from computer** on the Deck. Keep both devices on the same network.
+Enable SSH and open **Connection details** on the Deck. Keep both devices on the same network.
 
 The mounting helpers are included in [GitHub Releases](https://github.com/nicholasyoannou/decky-ssh-switch/releases/latest). Download the archive for your OS below and extract all files.
 
@@ -40,7 +47,7 @@ The mounting helpers are included in [GitHub Releases](https://github.com/nichol
 | **[Linux](https://github.com/nicholasyoannou/decky-ssh-switch/releases/latest/download/ssh-switch-mount-linux.zip)** | Run `bash mount-linux.sh` in the extracted folder |
 | **[macOS](https://github.com/nicholasyoannou/decky-ssh-switch/releases/latest/download/ssh-switch-mount-macos.zip)** | Run `bash mount-macos.sh` in the extracted folder |
 
-Press Enter at the address prompt to use `steamdeck.local`. If that name does not resolve, enter an address from **Connect from computer** instead.
+Press Enter at the address prompt to use `steamdeck.local`. If that name does not resolve, enter an address from **Connection details** instead.
 
 Unmount helpers leave saved settings, local folders and unrelated drives alone. If a mount is busy, close files using it and retry.
 
